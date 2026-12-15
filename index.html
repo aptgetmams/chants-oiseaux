@@ -19,6 +19,9 @@ html,body{margin:0;height:100%;background:var(--bg);color:var(--fg);font:15px/1.
 #vidbox video{display:block;width:100%;height:100%;object-fit:cover}
 #bar{display:none;flex:0 0 auto;gap:10px;align-items:center;padding:8px 12px calc(8px + env(safe-area-inset-bottom));border-top:1px solid var(--line);font-size:13px;color:var(--dim)}
 #bar label{display:flex;align-items:center;gap:6px;flex:1 1 auto;min-width:0}
+#bar{gap:8px!important;padding-left:8px!important;padding-right:8px!important}
+#bSet{font-size:18px;line-height:1;padding:7px 12px!important}
+#bar select{max-width:36%!important}
 #bar input[type=range]{width:100%;min-width:50px;accent-color:var(--acc)}
 #bar select{flex:0 0 auto;max-width:42%}
 button,.btn{font:inherit;color:var(--fg);background:#121a29;border:1px solid #2a3750;border-radius:12px;padding:12px 16px;cursor:pointer;text-align:center;display:block;width:100%}
@@ -51,6 +54,18 @@ select{font:inherit;font-size:13px;background:#121a29;color:var(--fg);border:1px
 #meterbox{padding:8px 0 4px}
 #meter{height:9px;background:#121a29;border-radius:5px;overflow:hidden}
 #meter i{display:block;height:100%;width:0;background:var(--acc);transition:none}
+#idbox{position:absolute;left:10px;top:30px;z-index:4;width:min(64%,300px);display:none;font-size:13px}
+#idbox .st{color:var(--dim);font-size:12px;padding:4px 2px;background:rgba(5,7,13,.6);border-radius:8px}
+#idbox .st b{color:var(--fg)}
+#idbox .bar2{height:4px;background:#1a2538;border-radius:3px;overflow:hidden;margin-top:4px}#idbox .bar2 i{display:block;height:100%;background:var(--acc)}
+.idrow{display:grid;grid-template-columns:1fr auto;gap:0 8px;align-items:center;text-align:left;width:100%;padding:6px 9px;margin:0 0 5px;border-radius:10px;background:rgba(10,15,25,.82);border:1px solid #24324a}
+.idrow .n{font-weight:600;font-size:14px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.idrow .c{font-variant-numeric:tabular-nums;font-size:12px;color:var(--dim)}
+.idrow .s{grid-column:1/-1;font-style:italic;font-size:11px;color:var(--dim);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.idrow .g{grid-column:1/-1;height:3px;border-radius:2px;background:#1a2538;margin-top:4px;overflow:hidden}.idrow .g i{display:block;height:100%}
+#bId.on{background:#16301a;border-color:#2f6a37;color:#d9f5cf}
+.jrow{display:flex;justify-content:space-between;gap:8px;width:100%;text-align:left;padding:8px 10px;margin:4px 0;font-size:13px}
+.jrow i{color:var(--dim);font-size:11px}
 @media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
 </style>
 </head>
@@ -60,6 +75,7 @@ select{font:inherit;font-size:13px;background:#121a29;color:var(--fg);border:1px
     <canvas id="gl"></canvas>
     <canvas id="hud"></canvas>
     <div id="toast"></div>
+    <div id="idbox" aria-live="polite"></div>
     <div id="start">
       <div class="card">
         <h1>Chants d'oiseaux · spectre en direct</h1>
@@ -68,13 +84,14 @@ select{font:inherit;font-size:13px;background:#121a29;color:var(--fg);border:1px
         <label class="btn" for="file">Analyser une vidéo ou un son</label>
         <input id="file" type="file" accept="video/*,audio/*" hidden>
         <button id="bDemo">Démo (piaillements synthétiques)</button>
+        <button id="bLib0">Bibliothèque des chants</button>
         <button id="bSet0">Réglages</button>
         <div id="msg"></div>
       </div>
     </div>
     <div id="panel">
       <div class="tabs">
-        <button data-tab="visual">Visuel</button><button data-tab="mic">Micro</button><button data-tab="analyse">Analyse</button>
+        <button data-tab="visual">Visuel</button><button data-tab="mic">Micro</button><button data-tab="analyse">Analyse</button><button data-tab="ident">Identifier</button>
         <span class="sp"></span><button id="bClose">Fermer</button>
       </div>
       <div id="pbody"></div>
@@ -84,7 +101,8 @@ select{font:inherit;font-size:13px;background:#121a29;color:var(--fg);border:1px
   <div id="bar">
     <select id="modeSel" aria-label="Mode de visualisation"></select>
     <label>Gain <input id="gain" type="range" min="0.3" max="4" step="0.05" value="1"></label>
-    <button id="bSet">Réglages</button>
+    <button id="bId">Identifier</button>
+    <button id="bSet" aria-label="Réglages" title="Réglages">⚙</button>
   </div>
 </div>
 <script>
@@ -124,6 +142,15 @@ const AN=[
  {k:'nfSpeed',l:"Vitesse d'adaptation du filtre",t:'range',min:0.001,max:0.03,step:0.001,d:0.004},
  {k:'nfMargin',l:'Marge au-dessus du bruit',t:'range',min:0,max:0.25,step:0.01,d:0.05},
  {k:'gamma',l:'Contraste',t:'range',min:0.6,max:2.5,step:0.05,d:1.3}
+];
+const IDP=[
+ {k:'threshold',l:'Seuil de confiance',t:'range',min:0.1,max:0.9,step:0.05,d:0.35},
+ {k:'sensitivity',l:'Sensibilité du modèle',t:'range',min:0.5,max:1.5,step:0.05,d:1,u:'×'},
+ {k:'rate',l:'Analyses par seconde',t:'select',o:[[1,'1 · réactif'],[0.5,'0,5'],[0.3,'0,3 · économe en batterie']],d:1,num:true},
+ {k:'geoFilter',l:'Filtre géographique (si position connue)',t:'check',d:true},
+ {k:'zone',l:"Zone d'écoute (isoler une plage de fréquences)",t:'check',d:false},
+ {k:'zlo',l:'Zone : fréquence basse',t:'range',min:200,max:12000,step:50,d:2000,u:' Hz'},
+ {k:'zhi',l:'Zone : fréquence haute',t:'range',min:500,max:16000,step:50,d:7000,u:' Hz'}
 ];
 const MODES={
  cloud:{n:'Nuage 3D',h:'Particules en 3D : fréquence en hauteur, temps vers la droite, timbre en profondeur.',p:[
@@ -177,17 +204,18 @@ function grad(name,u){
 
 /* ---------- Réglages : valeurs par défaut + sauvegarde locale ---------- */
 function defaults(){
-  const o={mic:{},an:{},mode:'cloud',modes:{}};
+  const o={mic:{},an:{},mode:'cloud',modes:{},id:{}};
   MIC.forEach(d=>o.mic[d.k]=d.d===undefined?'':d.d);
   AN.forEach(d=>o.an[d.k]=d.d);
   for(const id in MODES){o.modes[id]={};MODES[id].p.forEach(d=>o.modes[id][d.k]=d.d);}
+  o.id={};IDP.forEach(d=>o.id[d.k]=d.d);
   return o;
 }
 let S=defaults();
 try{
   const j=JSON.parse(localStorage.getItem('oiseaux.v2')||'null');
   if(j){
-    Object.assign(S.mic,j.mic||{});Object.assign(S.an,j.an||{});
+    Object.assign(S.mic,j.mic||{});Object.assign(S.an,j.an||{});Object.assign(S.id,j.id||{});
     for(const id in MODES)Object.assign(S.modes[id],(j.modes||{})[id]||{});
     if(MODES[j.mode])S.mode=j.mode;
   }
@@ -232,7 +260,7 @@ function ensureLut(name){
 /* ============================================================
    Audio
    ============================================================ */
-let ctx=null,an=null,fb=null,td=null,edges=null,inNode=null,hpNode=null,stream=null,micSrc=null,demoTimer=null,mediaSrc=null,running=false;
+let zF=[],zNode=null,tapNode=null,ctx=null,an=null,fb=null,td=null,edges=null,inNode=null,hpNode=null,stream=null,micSrc=null,demoTimer=null,mediaSrc=null,running=false;
 let devList=[],level=0,lvlDisp=0,clip=false,srcLabel='',micInfo='';
 const vid=$('vid');
 function msg(t){$('msg').textContent=t||'';}
@@ -243,8 +271,9 @@ function setupAudio(){
   if(ctx.state==='suspended')ctx.resume();
   if(!an){
     inNode=ctx.createGain();hpNode=ctx.createBiquadFilter();hpNode.type='highpass';an=ctx.createAnalyser();
-    inNode.connect(hpNode);hpNode.connect(an);
-    const z=ctx.createGain();z.gain.value=0;an.connect(z);z.connect(ctx.destination);
+    zF=['highpass','highpass','lowpass','lowpass'].map(t=>{const f=ctx.createBiquadFilter();f.type=t;f.Q.value=0.707;return f;});
+    inNode.connect(hpNode);hpNode.connect(zF[0]);zF[0].connect(zF[1]);zF[1].connect(zF[2]);zF[2].connect(zF[3]);zF[3].connect(an);
+    zNode=ctx.createGain();zNode.gain.value=0;an.connect(zNode);zNode.connect(ctx.destination);
   }
   applyAudio();allocate();computeEdges();
 }
@@ -253,11 +282,32 @@ function applyAudio(){
   const m=S.mic;
   inNode.gain.value=m.inGain;
   hpNode.frequency.value=m.hp>0?m.hp:10;
+  applyZone();
   an.fftSize=m.fft;an.smoothingTimeConstant=m.smooth;
   let mn=m.minDb;const mx=m.maxDb;if(mn>=mx-5)mn=mx-5;
   an.minDecibels=mn;an.maxDecibels=mx;
   if(!fb||fb.length!==an.frequencyBinCount)fb=new Uint8Array(an.frequencyBinCount);
   if(!td||td.length!==an.fftSize)td=new Uint8Array(an.fftSize);
+}
+function zoneBand(){const lo=Math.min(S.id.zlo,S.id.zhi-200),hi=Math.max(S.id.zhi,S.id.zlo+200);return [Math.max(50,lo),hi];}
+function applyZone(){
+  if(!zF.length)return;
+  const ny=ctx.sampleRate/2*0.95,[lo,hi]=zoneBand(),on=!!S.id.zone;
+  zF[0].frequency.value=zF[1].frequency.value=on?lo:10;
+  zF[2].frequency.value=zF[3].frequency.value=on?Math.min(hi,ny):ny;
+}
+async function ensureTap(){
+  if(tapNode)return;
+  const out=d=>{if(window.Ident&&idOn)window.Ident.push(d);};
+  try{
+    await ctx.audioWorklet.addModule('js/tap-worklet.js');
+    tapNode=new AudioWorkletNode(ctx,'tap',{numberOfInputs:1,numberOfOutputs:1,channelCount:1,channelCountMode:'explicit'});
+    tapNode.port.onmessage=e=>out(e.data);
+  }catch(e){
+    tapNode=ctx.createScriptProcessor(4096,1,1);
+    tapNode.onaudioprocess=ev=>out(Float32Array.from(ev.inputBuffer.getChannelData(0)));
+  }
+  zF[3].connect(tapNode);tapNode.connect(zNode);
 }
 function computeEdges(){
   if(!an||!fb)return;
@@ -338,8 +388,10 @@ function startDemo(){
 function go(label){
   srcLabel=label;$('start').style.display='none';$('bar').style.display='flex';
   running=true;setMode(S.mode,true);
+  if(idOn&&window.Ident&&Ident.state==='ready')Ident.start(ctx.sampleRate);
 }
 function stopAll(){
+  if(idOn)toggleId();
   running=false;clearInterval(demoTimer);demoTimer=null;
   if(stream){stream.getTracks().forEach(t=>t.stop());stream=null;}
   if(micSrc){try{micSrc.disconnect();}catch(e){}micSrc=null;}
@@ -488,7 +540,7 @@ function drawGL(pm){
 const fsz=()=>Math.max(10,Math.min(W,H)*0.03);
 function setFont(px,ls,w){hx.font=(w||'')+' '+px+'px system-ui,-apple-system,sans-serif';if('letterSpacing' in hx)hx.letterSpacing=ls||'0px';}
 function fTicks(){const a=fmin(),b=fmax();return [500,1000,2000,3000,4000,5000,6000,8000,10000,12000,14000,16000].filter(f=>f>=a*1.15&&f<=b*1.001);}
-function fLabel(f){return f>=1000?(f/1000)+' kHz':f+' Hz';}
+function fLabel(f){return f>=1000?String(Math.round(f/100)/10).replace('.',',')+' kHz':Math.round(f)+' Hz';}
 function tTicks(){const d=NT*DT,step=d<=10?2:d<=16?4:5,o=[];for(let s=0;s<=d*0.98;s+=step)o.push(s);return o;}
 function drawReadout(){
   const fs=fsz();dispHz+=(hz-dispHz)*0.15;
@@ -541,6 +593,7 @@ function drawSpectro(pm){
   hx.imageSmoothingEnabled=!!pm.smooth;
   const a=fmin(),b=fmax(),lg=pm.scale==='log';
   const yF=f=>y1-(Math.log(f/a)/Math.log(b/a))*ph;
+  specGeo={x0,x1,y0,y1,ph,lg,a,b};
   if(!lg)hx.drawImage(offc,x0,y0,pw,ph);
   else for(let k=0;k<NF;k++){
     const fa=a+(b-a)*k/NF,fb2=a+(b-a)*(k+1)/NF,ya=yF(fb2),yb=yF(fa);
@@ -553,7 +606,36 @@ function drawSpectro(pm){
     hx.textAlign='center';const dur=NT*DT;
     tTicks().forEach(s=>{const x=x1-s/dur*pw;hx.beginPath();hx.moveTo(x,y1);hx.lineTo(x,y1+4);hx.stroke();hx.fillText(s===0?'0 s':'−'+s+' s',x,y1+fs*1.4);});
   }
+  if(S.id.zone||zDrag){
+    const [lo,hi]=zDrag?[Math.min(zDrag.f0,zDrag.f1),Math.max(zDrag.f0,zDrag.f1)]:zoneBand();
+    const fy=f=>{f=Math.max(a,Math.min(b,f));return lg?yF(f):y1-(f-a)/(b-a)*ph;};
+    const yh=fy(hi),yl=fy(lo);
+    hx.fillStyle='rgba(0,0,0,.55)';hx.fillRect(x0,y0,pw,yh-y0);hx.fillRect(x0,yl,pw,y1-yl);
+    hx.strokeStyle='#9be15d';hx.lineWidth=1.5;hx.beginPath();hx.moveTo(x0,yh);hx.lineTo(x1,yh);hx.moveTo(x0,yl);hx.lineTo(x1,yl);hx.stroke();
+    hx.fillStyle='#9be15d';setFont(fs*0.85,'0.04em');hx.textAlign='left';
+    hx.fillText("ZONE D'ÉCOUTE "+fLabel(Math.round(lo/50)*50)+' – '+fLabel(Math.round(hi/50)*50),x0+6,Math.max(y0+fs,yh-5));
+  }
 }
+let specGeo=null,zDrag=null;
+function yToF(y){const g=specGeo;if(!g)return 0;const u=Math.max(0,Math.min(1,(g.y1-y)/g.ph));return g.lg?g.a*Math.pow(g.b/g.a,u):g.a+u*(g.b-g.a);}
+$('viz').addEventListener('pointerdown',e=>{
+  if(S.mode!=='spectro'||!specGeo||!running)return;
+  if(e.target.closest('#idbox,#panel,#start'))return;
+  const r=$('viz').getBoundingClientRect(),y=e.clientY-r.top,x=e.clientX-r.left;
+  if(x<specGeo.x0||y<specGeo.y0||y>specGeo.y1)return;
+  zDrag={f0:yToF(y),f1:yToF(y),y0:y,moved:false};$('viz').setPointerCapture(e.pointerId);
+});
+$('viz').addEventListener('pointermove',e=>{
+  if(!zDrag)return;const r=$('viz').getBoundingClientRect(),y=e.clientY-r.top;
+  zDrag.f1=yToF(y);if(Math.abs(y-zDrag.y0)>12)zDrag.moved=true;
+});
+const zEnd=()=>{
+  if(!zDrag)return;const d=zDrag;zDrag=null;
+  if(!d.moved)return;
+  S.id.zlo=Math.round(Math.min(d.f0,d.f1)/50)*50;S.id.zhi=Math.round(Math.max(d.f0,d.f1)/50)*50;S.id.zone=true;
+  applyZone();save();if(panelOpen()&&tab==='ident')renderPanel();
+};
+$('viz').addEventListener('pointerup',zEnd);$('viz').addEventListener('pointercancel',()=>{zDrag=null;});
 
 /* ---------- Mode barres ---------- */
 function drawBars(pm){
@@ -598,6 +680,11 @@ function drawBars(pm){
       hx.beginPath();hx.moveTo(xa+gw/2,base-h);hx.lineTo(xb-gw/2,base-h);hx.stroke();
       if(pm.mirror){hx.beginPath();hx.moveTo(xa+gw/2,base+h);hx.lineTo(xb-gw/2,base+h);hx.stroke();}
     }
+  }
+  if(S.id.zone){
+    const [lo,hi]=zoneBand(),xl=fx(Math.max(a,Math.min(b,lo))),xh=fx(Math.max(a,Math.min(b,hi)));
+    hx.fillStyle='rgba(0,0,0,.55)';hx.fillRect(x0,y0,xl-x0,y1-y0);hx.fillRect(xh,y0,x1-xh,y1-y0);
+    hx.strokeStyle='#9be15d';hx.lineWidth=1.5;hx.beginPath();hx.moveTo(xl,y0);hx.lineTo(xl,y1);hx.moveTo(xh,y0);hx.lineTo(xh,y1);hx.stroke();
   }
   hx.strokeStyle='rgba(150,168,200,.5)';hx.lineWidth=1;hx.beginPath();hx.moveTo(x0,base+0.5);hx.lineTo(x1,base+0.5);hx.stroke();
   hx.fillStyle='rgba(190,202,222,.8)';setFont(fs*0.9,'0.06em');hx.textAlign='center';
@@ -691,6 +778,36 @@ function renderPanel(){
     cb=d=>{applyAudio();computeEdges();if(d.re==='mic')restartMic();save();};
     resetFn=()=>{MIC.forEach(d=>{if(d.k!=='device')S.mic[d.k]=d.d;});};
     if(!stream&&!running)b.append(el('div','hint','Les options « navigateur » sont appliquées au démarrage du micro, puis à chaque changement.'));
+  }else if(tab==='ident'){
+    const st=el('div','hint');st.id='idStatus';b.append(st);updateIdStatus();
+    const lib=el('button','','Bibliothèque des chants (types de chants par espèce)');lib.style.margin='6px 0';
+    lib.onclick=()=>window.Chants&&Chants.library();b.append(lib);
+    const loc=el('div','hint');b.append(loc);
+    const lb=el('button','',lieu?'Mettre à jour ma position':'Utiliser ma position (filtre géographique)');lb.style.margin='4px 0';
+    const paintLoc=()=>{loc.innerHTML=lieu?('Position : '+lieu.lat.toFixed(2)+', '+lieu.lon.toFixed(2)+' (arrondie, gardée sur ce téléphone)'):'Sans position, toutes les espèces du monde sont possibles : plus d\'erreurs.';};paintLoc();
+    lb.onclick=()=>{
+      if(!navigator.geolocation){loc.textContent='Géolocalisation indisponible.';return;}
+      loc.textContent='Recherche de la position…';
+      navigator.geolocation.getCurrentPosition(p=>{lieu={lat:+p.coords.latitude.toFixed(2),lon:+p.coords.longitude.toFixed(2)};
+        try{localStorage.setItem('oiseaux.lieu',JSON.stringify(lieu));}catch(e){}
+        if(window.Ident)Ident.setLocation(lieu.lat,lieu.lon);paintLoc();},
+        err=>{loc.textContent='Position refusée ('+err.message+').';},{enableHighAccuracy:false,timeout:15000,maximumAge:3600000});
+    };
+    b.append(lb);
+    if(lieu){const fb2=el('button','','Oublier ma position');fb2.style.margin='4px 0';fb2.onclick=()=>{lieu=null;try{localStorage.removeItem('oiseaux.lieu');}catch(e){}if(window.Ident)Ident.clearLocation();renderPanel();};b.append(fb2);}
+    b.append(el('div','hint','Zone d\'écoute : en mode Spectrogramme, fais glisser ton doigt verticalement sur l\'image pour choisir la plage. Le son est filtré avant l\'affichage et avant l\'identification.'));
+    defs=IDP;obj=S.id;
+    cb=d=>{if(d.k==='zone'||d.k==='zlo'||d.k==='zhi')applyZone();syncId();save();};
+    resetFn=()=>{IDP.forEach(d=>S.id[d.k]=d.d);applyZone();syncId();};
+    setTimeout(()=>{
+      const jb=el('div','');jb.append(el('div','hint','<b>Journal de la session</b> (touche une espèce pour ses types de chants)'));
+      const J=window.Ident?[...Ident.journal.values()].sort((x,y)=>y.best-x.best):[];
+      if(!J.length)jb.append(el('div','hint','Aucune espèce détectée pour l\'instant.'));
+      J.forEach(j=>{const r=el('button','jrow','<span>'+esc2(Ident.catalog.name(j.i))+'<br><i>'+esc2(Ident.catalog.sci[j.i])+'</i></span><span>'+Math.round(j.best*100)+' %<br><i>'+new Date(j.first).toLocaleTimeString('fr-FR',{hour:'2-digit',minute:'2-digit'})+' · '+j.n+'×</i></span>');
+        r.onclick=()=>Chants.open({sci:Ident.catalog.sci[j.i],name:Ident.catalog.name(j.i),i:j.i});jb.append(r);});
+      if(J.length){const c=el('button','','Vider le journal');c.style.marginTop='6px';c.onclick=()=>{Ident.resetJournal();renderPanel();};jb.append(c);}
+      b.insertBefore(jb,b.querySelector('.foot'));
+    },0);
   }else{
     b.append(el('div','hint','Ces réglages s\'appliquent à tous les modes.'));
     defs=AN;obj=S.an;
@@ -713,6 +830,57 @@ document.querySelectorAll('#panel .tabs button[data-tab]').forEach(x=>x.onclick=
 $('bClose').onclick=closePanel;
 $('bSet').onclick=()=>panelOpen()?closePanel():openPanel();
 $('bSet0').onclick=()=>openPanel('mic');
+$('bLib0').onclick=()=>window.Chants?Chants.library():msg('Chargement…');
+
+/* ============================================================
+   Identification (BirdNET+ V3.0, dans js/ident.js)
+   ============================================================ */
+let idOn=false,lastDets=[],lieu=null;
+try{lieu=JSON.parse(localStorage.getItem('oiseaux.lieu')||'null');}catch(e){}
+const esc2=s=>String(s??'').replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
+function syncId(){if(!window.Ident)return;const t=Ident.settings,s=S.id;t.threshold=s.threshold;t.sensitivity=s.sensitivity;t.rate=s.rate;t.geoFilter=s.geoFilter;}
+function updateIdStatus(){
+  const e=$('idStatus');if(!e)return;const I=window.Ident;
+  if(!I){e.textContent='Module d\'identification en cours de chargement…';return;}
+  const m={off:'Identification arrêtée. Touche « Identifier » dans la barre du bas.',loading:'Chargement des modèles…',ready:'Prêt'+(I.lastMs?' · '+Math.round(I.lastMs)+' ms par analyse':''),error:'Erreur : '+I.error};
+  e.innerHTML='<b>Identification</b> · '+esc2(m[I.state]||I.state)+(I.geo?' · filtre géographique actif':'')+'<br>Modèle BirdNET+ V3.0 (Cornell Lab / TU Chemnitz), sur ton téléphone, sans envoi de son.';
+}
+function renderIdBox(){
+  const b=$('idbox');if(!idOn){b.style.display='none';return;}
+  b.style.display='block';const I=window.Ident;let h='';
+  if(!I||I.state==='loading'||I.state==='off'){
+    const p=I&&I.progress;const pc=p&&p.total?Math.min(100,Math.round(p.loaded/p.total*100)):0;
+    h='<div class="st"><b>Chargement</b> '+esc2(p?p.label:'du module')+(p&&p.total?' · '+pc+' %':'')+'<br>Une seule fois (≈ 78 Mo), ensuite gardé sur le téléphone.<div class="bar2"><i style="width:'+pc+'%"></i></div></div>';
+  }else if(I.state==='error'){h='<div class="st" style="color:#ffb86b">'+esc2(I.error)+'</div>';}
+  else{
+    const z=S.id.zone?' · zone '+fLabel(zoneBand()[0])+'–'+fLabel(zoneBand()[1]):'';
+    if(!lastDets.length)h='<div class="st">À l\'écoute… aucune espèce sûre'+esc2(z)+'</div>';
+    else{
+      h=lastDets.filter(d=>!d.sound).slice(0,4).map((d,k)=>{const c=Math.round(d.conf*100),col=d.conf>=0.7?'#9be15d':d.conf>=0.5?'#ffd35a':'#ff9f5a';
+        return '<button class="idrow" data-k="'+k+'"><span class="n">'+esc2(d.name)+'</span><span class="c">'+c+' %</span><span class="s">'+esc2(d.sci)+(d.geo!=null&&d.geo<0.03?' · rare ici':'')+'</span><span class="g"><i style="width:'+c+'%;background:'+col+'"></i></span></button>';}).join('');
+      const snd=lastDets.filter(d=>d.sound).map(d=>d.name);
+      h+='<div class="st">'+(snd.length?'Aussi : '+esc2(snd.join(', '))+' · ':'')+'touche une espèce pour ses types de chants'+esc2(z)+'</div>';
+    }
+  }
+  b.innerHTML=h;
+  b.querySelectorAll('.idrow').forEach(r=>r.onclick=()=>{const d=lastDets.filter(x=>!x.sound)[+r.dataset.k];if(d&&window.Chants)Chants.open({sci:d.sci,name:d.name,i:d.i});});
+}
+function bindIdent(){
+  const I=window.Ident;if(!I||I._bound)return;I._bound=true;syncId();
+  if(lieu)I.place=lieu;
+  I.onState=()=>{renderIdBox();updateIdStatus();if(I.state==='ready'&&idOn&&!I.session&&running)I.start(ctx.sampleRate);};
+  I.onResult=r=>{lastDets=r.detections;renderIdBox();if(panelOpen()&&tab==='ident')updateIdStatus();};
+}
+window.addEventListener('ident-ready',bindIdent);if(window.Ident)bindIdent();
+async function toggleId(){
+  const btn=$('bId');
+  if(idOn){idOn=false;btn.classList.remove('on');if(window.Ident)Ident.stop();lastDets=[];renderIdBox();return;}
+  if(!window.Ident){$('toast').textContent='Module d\'identification pas encore chargé';return;}
+  bindIdent();idOn=true;btn.classList.add('on');lastDets=[];renderIdBox();
+  try{await ensureTap();}catch(e){console.error(e);}
+  Ident.load().then(()=>{if(idOn&&running&&!Ident.session)Ident.start(ctx.sampleRate);}).catch(()=>{});
+}
+$('bId').onclick=toggleId;
 
 /* ---------- Choix du mode et gain rapide ---------- */
 const sel=$('modeSel');
@@ -759,9 +927,11 @@ function frame(ts){
   if(meterEl){meterEl.style.width=Math.min(100,lvlDisp*100)+'%';meterEl.style.background=lvlDisp>0.95?'#ff6b4a':'#9be15d';}
 }
 allocate();
-window.__oiseaux={state:()=>{let m=0;for(let i=0;i<hist.length;i++)if(hist[i]>m)m=hist[i];return{running,hz,max:m,mode:S.mode,NF,NT};},S:()=>S,setMode};
+window.__oiseaux={state:()=>{let m=0;for(let i=0;i<hist.length;i++)if(hist[i]>m)m=hist[i];return{running,hz,max:m,mode:S.mode,NF,NT,idOn,dets:lastDets.map(d=>[d.name,+d.conf.toFixed(2)])};},S:()=>S,setMode,applyZone,renderPanel};
 requestAnimationFrame(frame);
 })();
 </script>
+<script type="module" src="js/ident.js"></script>
+<script type="module" src="js/chants.js"></script>
 </body>
 </html>
